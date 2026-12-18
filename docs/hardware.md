@@ -1,0 +1,43 @@
+# Hardware Support & Verification Matrix
+
+FinnOS targets 64-bit **`x86_64`** and **`aarch64`** systems. 32-bit architectures (`i686`, `armv7h`) are unsupported.
+
+---
+
+## 1. Reference & Verified Targets
+
+| Target | Architecture | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| **QEMU / KVM + Lima (`aarch64 development VM`)** | `aarch64` | **Verified** | Primary Apple Silicon dev VM (`vm/dev.sh`, `virtio-gpu` DRM / `eglfs_kms`) |
+| **VMware Workstation / Fusion** | `x86_64`, `aarch64` | **Verified** | `vm/create-dev-vm.sh` (BIOS on `x86_64`, SVGA3D/pixman); ARM64 ISO uses a 16 MiB FAT16 El Torito helper (32,768 sectors) to avoid Fusion 26.0.1 "No Media" on oversized EFI images |
+| **UTM / QEMU** | `aarch64`, `x86_64` | **Verified** | Boots ISO and installed disks (`vm/test-boot.sh` tests `x86_64` boot) |
+| **VirtualBox** | `x86_64` | **Verified** | Supported via `finn-guest-tools` |
+| **Bare-metal Intel / AMD / NVIDIA GPUs** | `x86_64` | **Not verified** | DRM/KMS hot-reload and discrete GPU paths are untested on physical hardware |
+| **Touchscreens, styluses & S0ix/S3 suspend-resume** | `x86_64`, `aarch64` | **Not verified** | No physical touch or deep-sleep validation yet |
+| **Physical eMMC / SD / USB flash boot** | `x86_64`, `aarch64` | **Not verified** | Storage planner supports it, but hardware boot is untested |
+| **Real-disk A/B power-loss rollback** | `x86_64`, `aarch64` | **Not verified** | Verified on loopback ext4 (`ota/verify-ab-linux.sh`), not physical power-cut |
+| **Physical Apple iMac Broadcom Wi-Fi** | `x86_64` | **Not verified** | Helper and Settings UI are unit-tested; live association on physical iMac hardware is unverified |
+| **Intel MacBooks before T2 (2008–2017)** | `x86_64` | **Not verified** | Host tests cover [MacBook profiles](macbook-support.md), `finn-macbook-setup`, Touch Bar configuration, libinput quirks and the ACPI sleep service. |
+| **Intel T2 MacBooks (2018–2020)** | `x86_64` | **Experimental** | [T2 image](apple-t2.md) with early keyboard and trackpad modules, PipeWire profiles and local radio firmware import. Physical verification is pending. |
+| **Apple Silicon Macs (M1–M6 and MacBook Neo)** | `aarch64` (16 KiB pages) | **Experimental** | Built on **[Aurora Silicon](https://aurorasilicon.org)** ([`github.com/aurora-silicon`](https://github.com/aurora-silicon)) and **[Asahi Linux](https://asahilinux.org)** (`linux-aurora`, `aura`, `uboot-aurora`, `speakerguardd`, `aurora-audio`, `aurora-sep`). 65 board profiles, matched boot bundles, and ARM64 VM tests. On physical J713 (M4 MacBook Air 13"), display, keyboard, trackpad, keyboard backlight, Caps Lock LED, and Wi-Fi have been verified; internal speakers require Aurora Silicon's `speakerguardd` with the host's macOS speaker tuning bundle, AOP microphone capture is unverified on FinnOS, and Touch ID (`finn-apple-touch-id.service`) is opt-in per `XART-SAFETY.md`. J833ct installation is blocked by the missing internal NVMe node. See [Apple Silicon](apple-silicon.md). |
+
+---
+
+## 2. Storage Requirements (`src/recovery`)
+
+- **Standard desktop install:** `12 GiB` minimum disk (`512 MiB` EFI System Partition).
+- **A/B OTA rollback layout (`FINNOS_A` + `FINNOS_B` + `FINNOS_DATA`):** `14 GiB` minimum disk (`1024 MiB` EFI System Partition).
+- **Compact flash (`< 64 GiB` eMMC / SD / USB):** `8 GB` minimum single-system install (`256 MiB` EFI System Partition).
+- `finn-growfs.service` automatically expands the final ext4 partition when more than `64 MiB` of trailing free space is present.
+
+---
+
+## 3. Apple iMac Broadcom Wi-Fi Licensing Boundary
+
+Older Intel iMacs (2006–2015) use Broadcom PCIe Wi-Fi adapters (`14e4:*`) with three distinct driver and license tiers:
+
+1. **In-kernel `brcmfmac` (BCM43602 `14e4:43ba`, BCM4364 `14e4:4464`):** Handled by the kernel driver; no opt-in installer required.
+2. **In-kernel `b43` / `brcmsmac` (`GPL-2.0` kernel drivers):** `x86_64` images ship `linux-firmware-broadcom` (redistributable `brcmsmac` firmware under Broadcom's license, not MIT) and `b43-fwcutter`. The `b43` firmware itself is **proprietary** and is **not** shipped in the image; users can opt in via Settings → Network → Apple Wi-Fi or `sudo finn-apple-wifi install-b43 --accept-license`.
+3. **BCM4360 (`14e4:43a0`, late-2013–2015 iMacs):** Requires Broadcom's **proprietary** `broadcom-wl` driver (`broadcom-wl-dkms`), which FinnOS does not ship. See [apple-wifi-broadcom-wl.md](apple-wifi-broadcom-wl.md) for opt-in installation and removal.
+
+FinnOS's own code and helper scripts remain **MIT**-licensed throughout.
